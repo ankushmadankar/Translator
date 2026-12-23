@@ -168,13 +168,14 @@ public sealed class LiveTranscriber : IDisposable
             // Fall back to bounded, RMS-checked chunks; the final partial chunk is flushed
             // when live mode is stopped.
             var maxSeconds = Math.Max(3, _settings.LiveMaxSeconds);
-            if (endSeconds >= maxSeconds)
+            if (final || endSeconds >= maxSeconds)
             {
                 var samples = buffer.ToArray();
-                if (AudioConverter.Rms(samples) >= 0.003)
+                var rms = AudioConverter.Rms(samples);
+                if (samples.Length >= Rate / 2 && rms >= 0.003)
                 {
                     _segments?.Writer.TryWrite(samples);
-                    Log.Write($"Live VAD fallback queued {endSeconds:0.0}s of audio (RMS {AudioConverter.Rms(samples):0.0000})");
+                    Log.Write($"Live VAD fallback queued {endSeconds:0.0}s of audio (RMS {rms:0.0000})");
                 }
 
                 buffer.Clear();
