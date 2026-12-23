@@ -163,10 +163,21 @@ public sealed class LiveTranscriber : IDisposable
         var endSeconds = buffer.Count / (double)Rate;
         if (detections.Count == 0)
         {
-            // Keep only a short trailing window of silence so the buffer stays bounded.
-            if (endSeconds > 3)
+            // VAD can miss low-volume or noisy speech. Do not discard the audio: that makes
+            // live mode appear idle even though the capture device is receiving samples.
+            // Fall back to bounded, RMS-checked chunks; the final partial chunk is flushed
+            // when live mode is stopped.
+            var maxSeconds = Math.Max(3, _settings.LiveMaxSeconds);
+            if (endSeconds >= maxSeconds)
             {
-                buffer.RemoveRange(0, buffer.Count - Rate / 2);
+                var samples = buffer.ToArray();
+                if (AudioConverter.Rms(samples) >= 0.003)
+                {
+                    _segments?.Writer.TryWrite(samples);
+                    Log.Write($"Live VAD fallback queued {endSeconds:0.0}s of audio (RMS {AudioConverter.Rms(samples):0.0000})");
+                }
+
+                buffer.Clear();
             }
 
             return;
